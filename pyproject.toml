@@ -25,6 +25,7 @@ dependencies = [
   "scipy>=1.10",
   "arch>=6.0",
   "matplotlib>=3.7",
+  "flask>=3.0",
 ]
 
 [project.optional-dependencies]
@@ -32,6 +33,7 @@ dev = ["pytest>=7", "ruff>=0.4"]
 
 [project.scripts]
 stellar-risk = "stellar_risk.cli:main"
+stellar-risk-web = "stellar_risk.web:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

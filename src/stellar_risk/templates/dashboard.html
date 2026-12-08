@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>stellar-risk · Market dashboard</title>
+  <style>
+    :root { --ink:#172036; --muted:#697188; --line:#e7e9ef; --paper:#fbfaf7; --blue:#4969df; --coral:#d76d62; --green:#2c8c73; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--paper); color:var(--ink); }
+    .shell { max-width:1180px; margin:auto; padding:28px 32px 56px; }
+    header { display:flex; align-items:center; justify-content:space-between; margin-bottom:28px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:760; letter-spacing:-.02em; }
+    .mark { width:32px; height:32px; border:1.5px solid var(--ink); border-radius:50%; display:grid; place-items:center; }
+    .mark::after { content:""; width:10px; height:10px; border-radius:50%; background:var(--blue); box-shadow:8px 0 0 -2px var(--coral); }
+    .status { color:var(--muted); font-size:13px; display:flex; gap:8px; align-items:center; }
+    .status i { width:7px; height:7px; border-radius:50%; background:#45a67a; box-shadow:0 0 0 4px #45a67a18; }
+    .controls { display:grid; grid-template-columns:1fr 1.7fr 130px 130px 150px auto; gap:10px; padding:14px; border:1px solid var(--line); background:white; border-radius:14px; margin-bottom:18px; }
+    label { display:grid; gap:7px; color:var(--muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    input,select { width:100%; height:42px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); padding:0 11px; font:inherit; font-size:13px; outline:none; }
+    input:focus,select:focus { border-color:#9baaf0; box-shadow:0 0 0 3px #4969df12; }
+    button { height:42px; align-self:end; border:0; border-radius:8px; background:var(--ink); color:white; padding:0 18px; font-weight:700; cursor:pointer; transition:transform 140ms ease-out, background 140ms ease; }
+    button:hover { background:#29324b; } button:active { transform:scale(.97); } button:disabled { opacity:.55; cursor:wait; }
+    .headline { display:flex; justify-content:space-between; align-items:end; margin:25px 2px 16px; }
+    h1 { margin:0; font-size:24px; letter-spacing:-.035em; }
+    .window { color:var(--muted); font-size:13px; }
+    .grid { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(280px,.7fr); gap:18px; }
+    .card { background:white; border:1px solid var(--line); border-radius:14px; padding:18px; }
+    .chart-card { min-height:390px; }
+    .card-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+    .card-title { font-size:13px; font-weight:750; } .chart-value { font-size:12px; color:var(--muted); }
+    svg { display:block; width:100%; height:290px; overflow:visible; }
+    .metrics { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+    .metric { background:white; min-height:108px; padding:16px; }
+    .metric-label { color:var(--muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+    .metric-value { margin-top:14px; font-size:28px; font-weight:760; letter-spacing:-.04em; }
+    .metric-value.blue { color:var(--blue); } .metric-value.coral { color:var(--coral); }
+    .secondary { margin-top:18px; }
+    .garch { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
+    .garch div { border-top:1px solid var(--line); padding-top:10px; }
+    .garch span { display:block; color:var(--muted); font-size:11px; margin-bottom:5px; }
+    .warning { margin-top:12px; padding:11px 12px; border-radius:8px; background:#fff7e8; color:#81602a; font-size:12px; }
+    .error { margin:14px 0; padding:12px 14px; border:1px solid #eccbca; border-radius:8px; background:#fff7f7; color:#973f38; }
+    .loading { opacity:.55; }
+    @media (max-width:900px) { .controls { grid-template-columns:1fr 1fr; } .grid { grid-template-columns:1fr; } }
+    @media (max-width:560px) { .shell { padding:18px 16px 40px; } .controls { grid-template-columns:1fr; } .headline { align-items:start; flex-direction:column; gap:8px; } .metrics { grid-template-columns:1fr; } }
+    @media (prefers-reduced-motion: reduce) { * { transition:none!important; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand"><span class="mark"></span> stellar-risk</div>
+      <div class="status"><i></i> Horizon public network</div>
+    </header>
+
+    <section class="controls">
+      <label>Base asset<input id="base" value="XLM"></label>
+      <label>Counter asset<input id="counter" value="{{ default_counter }}"></label>
+      <label>Window<select id="days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="180">180 days</option><option value="365">365 days</option></select></label>
+      <label>Resolution<select id="resolution"><option value="1h">1 hour</option><option value="1d" selected>1 day</option><option value="1w">1 week</option></select></label>
+      <label>Confidence<select id="confidence"><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></label>
+      <button id="analyze">Analyze</button>
+    </section>
+
+    <div id="error"></div>
+    <div class="headline"><h1 id="pair">XLM / USDC</h1><div class="window" id="window">Loading live market data…</div></div>
+
+    <section class="grid">
+      <div class="card chart-card">
+        <div class="card-head"><div class="card-title">Price</div><div class="chart-value" id="lastPrice">—</div></div>
+        <svg id="priceChart" viewBox="0 0 700 290" role="img" aria-label="Price chart"></svg>
+      </div>
+
+      <div>
+        <div class="metrics">
+          <div class="metric"><div class="metric-label">Realized volatility</div><div class="metric-value blue" id="realized">—</div></div>
+          <div class="metric"><div class="metric-label">Coverage</div><div class="metric-value" id="coverage">—</div></div>
+          <div class="metric"><div class="metric-label">Historical VaR</div><div class="metric-value coral" id="var">—</div></div>
+          <div class="metric"><div class="metric-label">Historical CVaR</div><div class="metric-value coral" id="cvar">—</div></div>
+        </div>
+        <div class="card secondary"><div class="card-title">GARCH forecast</div><div class="garch"><div><span>Next-period σ</span><b id="nextVol">—</b></div><div><span>Persistence</span><b id="persistence">—</b></div><div><span>Distribution</span><b id="dist">—</b></div></div><div id="warnings"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const pct = value => `${(value * 100).toFixed(2)}%`;
+
+    function lineChart(svg, rows) {
+      svg.innerHTML = "";
+      if (!rows.length) return;
+      const width=700, height=290, left=8, right=8, top=12, bottom=28;
+      const values=rows.map(r=>r.close);
+      const min=Math.min(...values), max=Math.max(...values);
+      const span=max-min || 1;
+      const points=values.map((v,i)=>{
+        const x=left+i*(width-left-right)/Math.max(values.length-1,1);
+        const y=top+(max-v)*(height-top-bottom)/span;
+        return [x,y];
+      });
+      const line=points.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+      const area=`${line} L${width-right},${height-bottom} L${left},${height-bottom} Z`;
+      svg.insertAdjacentHTML('beforeend', `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4969df" stop-opacity=".16"/><stop offset="1" stop-color="#4969df" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#fill)"/><path d="${line}" fill="none" stroke="#4969df" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
+      [0,.25,.5,.75,1].forEach(f=>{
+        const y=top+(height-top-bottom)*f;
+        svg.insertAdjacentHTML('beforeend', `<line x1="${left}" y1="${y}" x2="${width-right}" y2="${y}" stroke="#e7e9ef" stroke-width="1"/><text x="${width-right}" y="${y-5}" fill="#697188" font-size="10" text-anchor="end">${(max-span*f).toFixed(5)}</text>`);
+      });
+    }
+
+    async function analyze() {
+      const button=$('analyze'); button.disabled=true; document.querySelector('.shell').classList.add('loading'); $('error').innerHTML="";
+      try {
+        const response=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({base:$('base').value,counter:$('counter').value,days:+$('days').value,resolution:$('resolution').value,confidence:+$('confidence').value})});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error || 'Unable to analyze pair');
+        const r=data.report;
+        $('pair').textContent=r.pair.replace(':GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN','');
+        $('window').textContent=`${r.start.slice(0,10)} → ${r.end.slice(0,10)} · ${r.n_candles} candles`;
+        $('lastPrice').textContent=r.last_price.toPrecision(6);
+        $('realized').textContent=pct(r.realized_vol_annual);
+        $('coverage').textContent=pct(r.coverage);
+        $('var').textContent=pct(r.hist_var);
+        $('cvar').textContent=pct(r.hist_cvar);
+        $('nextVol').textContent=r.garch ? pct(r.garch.next_vol) : 'Unavailable';
+        $('persistence').textContent=r.garch ? r.garch.persistence.toFixed(3) : 'Unavailable';
+        $('dist').textContent=r.garch ? (r.garch.nu ? `Student-t` : 'Normal') : 'Unavailable';
+        $('warnings').innerHTML=r.warnings.map(w=>`<div class="warning">⚠ ${w}</div>`).join('');
+        lineChart($('priceChart'),data.candles);
+      } catch(error) { $('error').innerHTML=`<div class="error">${error.message}</div>`; }
+      finally { button.disabled=false; document.querySelector('.shell').classList.remove('loading'); }
+    }
+
+    $('analyze').addEventListener('click', analyze);
+    analyze();
+  </script>
+</body>
+</html>
